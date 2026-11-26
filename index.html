@@ -479,7 +479,18 @@
   #prevMonth:disabled{visibility:hidden;pointer-events:none;}
 </style>
 </head>
-<body>
+<body class="device-locked">
+<style>
+body.device-locked > :not(#deviceGate):not(script):not(style){display:none!important}
+#deviceGate{max-width:440px;margin:15vh auto 0;padding:24px;text-align:center;color:#1F2E27}
+#deviceGate button{background:#2F5D4E;color:white;border:0;border-radius:12px;padding:15px 22px;font:inherit;font-weight:700}
+#deviceGate[hidden],#deviceActivate[hidden]{display:none!important}
+</style>
+<section id="deviceGate" aria-labelledby="deviceTitle">
+  <h1 id="deviceTitle">Xyko tá Rico</h1>
+  <p id="deviceMessage" role="status">Verificando acesso…</p>
+  <button id="deviceActivate" type="button" hidden>Liberar neste aparelho</button>
+</section>
 <div class="app">
   <header class="top">
     <h1>Xyko tá Rico</h1>
@@ -568,7 +579,7 @@
 <button class="fab" id="openAdd" aria-label="Adicionar lançamento">+</button>
 <button class="backup-btn" id="backupBtn" aria-label="Baixar backup" title="Baixar backup (JSON)">⤓</button>
 <button class="backup-btn csv-btn" id="csvBtn" aria-label="Baixar planilha" title="Baixar planilha (Excel)">▦</button>
-<div class="version-label">versão 48</div>
+<div class="version-label">versão 49</div>
 <div class="undo-toast" id="undoToast">
   <span>Excluído</span>
   <button id="undoBtn">Desfazer</button>
@@ -701,6 +712,7 @@
 
 <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-database-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-auth-compat.js"></script>
 <script>
 const firebaseConfig = {
   apiKey: "AIzaSyAUp5DqyuWV72z12SShBDd3OG4KPUefWV0",
@@ -753,6 +765,10 @@ let viewDate = new Date(Math.max(FIRST_MONTH.getTime(),new Date(new Date().getFu
 let editingId = null;
 const GOAL_STEP = 5000;
 
+const safeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, ch => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+})[ch]);
+const safeColor = (value) => /^#[a-f0-9]{3}(?:[a-f0-9]{3})?$/i.test(value) ? value : '#2F5D4E';
 const fmt = (n) => {
   const sign = n < 0 ? "-" : "";
   return sign + "R$" + Math.abs(n).toLocaleString('pt-BR',{minimumFractionDigits:0, maximumFractionDigits:0});
@@ -1984,7 +2000,7 @@ function render(){
       const row = document.createElement('div');
       row.className = 'cat-bar-row';
       const pct = expense > 0 ? Math.round((amt/expense)*100) : 0;
-      row.innerHTML = `<div class="cat-bar-name">${cat}</div><div class="cat-bar-track"><div class="cat-bar-fill" style="width:${(amt/max*100).toFixed(0)}%; background:${categoryColor(cat)}"></div></div><div class="cat-bar-amt">${fmt(amt)} <span class="cat-bar-pct">${pct}%</span></div>`;
+      row.innerHTML = `<div class="cat-bar-name">${safeHtml(cat)}</div><div class="cat-bar-track"><div class="cat-bar-fill" style="width:${(amt/max*100).toFixed(0)}%; background:${safeColor(categoryColor(cat))}"></div></div><div class="cat-bar-amt">${fmt(amt)} <span class="cat-bar-pct">${pct}%</span></div>`;
       catBarsEl.appendChild(row);
     });
   } else {
@@ -2003,10 +2019,10 @@ function render(){
     row.className = 'budget-bar-row';
     row.innerHTML = `
       <div class="budget-bar-top">
-        <span class="budget-bar-name">${cat}</span>
-        <span class="budget-bar-amt${over ? ' over' : ''}">${fmt(spent)} de <span class="budget-limit-value" data-cat="${cat}">${fmt(limit)}</span></span>
+        <span class="budget-bar-name">${safeHtml(cat)}</span>
+        <span class="budget-bar-amt${over ? ' over' : ''}">${fmt(spent)} de <span class="budget-limit-value" data-cat="${safeHtml(cat)}">${fmt(limit)}</span></span>
       </div>
-      <div class="budget-bar-track"><div class="budget-bar-fill" style="width:${pct.toFixed(0)}%; background:${fillColor}"></div></div>
+      <div class="budget-bar-track"><div class="budget-bar-fill" style="width:${pct.toFixed(0)}%; background:${safeColor(fillColor)}"></div></div>
       ${over ? `<div class="budget-bar-note">${fmt(spent-limit)} acima do limite</div>` : ''}
     `;
     budgetBarsEl.appendChild(row);
@@ -2026,15 +2042,15 @@ function render(){
     row.className = 'entry';
     row.style.cursor = 'pointer';
     const dateLabel = new Date(e.date + 'T00:00:00').toLocaleDateString('pt-BR',{month:'short', day:'numeric'});
-    const installmentTag = e.installmentTotal ? ` · (${e.installmentIndex}/${e.installmentTotal})` : '';
+    const installmentTag = e.installmentTotal ? ` · (${safeHtml(e.installmentIndex)}/${safeHtml(e.installmentTotal)})` : '';
     const recurringTag = e.recurringId ? ` · 🔁` : '';
     row.innerHTML = `
       <div class="mid">
-        <div class="cat">${e.category}</div>
-        <div class="meta">${dateLabel}${e.note ? ' · ' + e.note : ''}${installmentTag}${recurringTag}</div>
+        <div class="cat">${safeHtml(e.category)}</div>
+        <div class="meta">${dateLabel}${e.note ? ' · ' + safeHtml(e.note) : ''}${installmentTag}${recurringTag}</div>
       </div>
-      <div class="amt ${e.type}">${e.type === 'expense' ? '-' : '+'}${fmt(e.amount)}</div>
-      <button class="del" data-id="${e.id}" aria-label="Excluir">×</button>
+      <div class="amt ${e.type === 'expense' ? 'expense' : 'income'}">${e.type === 'expense' ? '-' : '+'}${fmt(e.amount)}</div>
+      <button class="del" data-id="${safeHtml(e.id)}" aria-label="Excluir">×</button>
     `;
     row.addEventListener('click', (evt) => {
       if(evt.target.closest('.del')) return;
@@ -2165,17 +2181,94 @@ document.getElementById('csvBtn').onclick = () => {
   URL.revokeObjectURL(url);
 };
 
-updateMonthNavigation();
-populateCategories();
-load();
-loadCategories();
-loadBudgetLimits();
-loadRecurringTemplates();
-loadBlockOrder();
-loadXpSnapshots();
-loadXpInflation();
-loadXpWithdrawals();
-loadXpRecurringWithdrawals();
+
+const gate = document.getElementById('deviceGate');
+const gateMessage = document.getElementById('deviceMessage');
+const activate = document.getElementById('deviceActivate');
+const fragment = new URLSearchParams(location.hash.slice(1)).get('ativar');
+const invite = /^[a-f0-9]{64}$/.test(fragment || '') ? fragment : '';
+const refList = [entriesRef,categoriesRef,budgetLimitsRef,recurringTemplatesRef,layoutRef,
+  xpSnapshotsRef,xpInflationRef,xpWithdrawalsRef,xpRecurringWithdrawalsRef];
+const deviceUid = firebaseError ? null : firebase.database().ref('privateDeviceAccess/dad/uid');
+let activeUid = '';
+
+function lockDevice(message) {
+  document.body.classList.add('device-locked');
+  gate.hidden = false;
+  gateMessage.textContent = message;
+  activate.hidden = true;
+  refList.forEach(ref => { if(ref) ref.off(); });
+}
+function waitForAuth(auth) {
+  return new Promise((resolve, reject) => {
+    const stop = auth.onAuthStateChanged(user => { stop(); resolve(user); }, reject);
+  });
+}
+async function openPairedApp(auth, user) {
+  const uid = await deviceUid.get();
+  if(uid.val() !== user.uid || auth.currentUser?.uid !== user.uid) throw new Error('access-unavailable');
+  if(invite) history.replaceState(null, '', location.pathname + location.search);
+  gateMessage.textContent = 'Carregando seus dados…';
+  await Promise.all(refList.map(ref => ref.get()));
+  if(auth.currentUser?.uid !== user.uid) throw new Error('access-unavailable');
+  activeUid = user.uid;
+  auth.onAuthStateChanged(current => {
+    if(activeUid && current?.uid !== activeUid) {
+      lockDevice('Acesso encerrado.');
+      location.reload();
+    }
+  });
+  deviceUid.on('value', current => {
+    if(current.val() !== activeUid) lockDevice('O acesso deste aparelho foi desativado.');
+  }, () => lockDevice('O acesso deste aparelho foi desativado.'));
+  updateMonthNavigation();
+  populateCategories();
+  load();
+  loadCategories();
+  loadBudgetLimits();
+  loadRecurringTemplates();
+  loadBlockOrder();
+  loadXpSnapshots();
+  loadXpInflation();
+  loadXpWithdrawals();
+  loadXpRecurringWithdrawals();
+  gate.hidden = true;
+  document.body.classList.remove('device-locked');
+}
+async function setupDevice() {
+  try {
+    if(firebaseError) throw firebaseError;
+    const auth = firebase.auth();
+    const user = await waitForAuth(auth);
+    if(user) {
+      try { await openPairedApp(auth, user); return; }
+      catch { /* An unpaired device may still redeem its invitation. */ }
+    }
+    if(!invite) {
+      lockDevice('Este aparelho não está ativado. Peça um link de acesso.');
+      return;
+    }
+    gateMessage.textContent = 'Abra no navegador que você usa normalmente. Toque abaixo para ativar uma única vez.';
+    activate.hidden = false;
+    activate.onclick = async () => {
+      activate.disabled = true;
+      gateMessage.textContent = 'Ativando…';
+      try {
+        await auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+        const signedIn = auth.currentUser || (await auth.signInAnonymously()).user;
+        await deviceUid.parent.set({uid:signedIn.uid, proof:invite});
+        await openPairedApp(auth, signedIn);
+      } catch {
+        gateMessage.textContent = 'Não foi possível ativar. Confira a conexão ou peça um novo link.';
+        activate.disabled = false;
+      }
+    };
+  } catch {
+    lockDevice('Não foi possível verificar o acesso. Reabra o app para tentar novamente.');
+  }
+}
+setupDevice();
+
 </script>
 
 
