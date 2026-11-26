@@ -484,11 +484,18 @@
 body.device-locked > :not(#deviceGate):not(script):not(style){display:none!important}
 #deviceGate{max-width:440px;margin:15vh auto 0;padding:24px;text-align:center;color:#1F2E27}
 #deviceGate button{background:#2F5D4E;color:white;border:0;border-radius:12px;padding:15px 22px;font:inherit;font-weight:700}
-#deviceGate[hidden],#deviceActivate[hidden]{display:none!important}
+#deviceGate[hidden],#deviceActivate[hidden],#standaloneSetup[hidden]{display:none!important}
+#standaloneSetup{margin:16px auto;text-align:left}
+#standaloneSetup input{width:100%;padding:12px;border:1px solid #C3D0C3;border-radius:8px;font-size:16px}
+#standaloneSetup label{display:block;margin-bottom:6px}
 </style>
 <section id="deviceGate" aria-labelledby="deviceTitle">
   <h1 id="deviceTitle">Xyko tá Rico</h1>
   <p id="deviceMessage" role="status">Verificando acesso…</p>
+  <div id="standaloneSetup" hidden>
+    <label for="standaloneLink">Link de acesso</label>
+    <input id="standaloneLink" type="text" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Cole o link aqui">
+  </div>
   <button id="deviceActivate" type="button" hidden>Liberar neste aparelho</button>
 </section>
 <div class="app">
@@ -579,7 +586,7 @@ body.device-locked > :not(#deviceGate):not(script):not(style){display:none!impor
 <button class="fab" id="openAdd" aria-label="Adicionar lançamento">+</button>
 <button class="backup-btn" id="backupBtn" aria-label="Baixar backup" title="Baixar backup (JSON)">⤓</button>
 <button class="backup-btn csv-btn" id="csvBtn" aria-label="Baixar planilha" title="Baixar planilha (Excel)">▦</button>
-<div class="version-label">versão 50</div>
+<div class="version-label">versão 51</div>
 <div class="undo-toast" id="undoToast">
   <span>Excluído</span>
   <button id="undoBtn">Desfazer</button>
@@ -2186,12 +2193,15 @@ const gate = document.getElementById('deviceGate');
 const gateMessage = document.getElementById('deviceMessage');
 const activate = document.getElementById('deviceActivate');
 const fragment = new URLSearchParams(location.hash.slice(1)).get('ativar');
-const parsedInvite = /^(?:(safari)\.)?([a-f0-9]{64})$/.exec(fragment || '');
+const parsedInvite = /^(?:(safari|home)\.)?([a-f0-9]{64})$/.exec(fragment || '');
 const invite = parsedInvite?.[2] || '';
 const inviteSlot = parsedInvite?.[1] || 'dad';
+const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+const standaloneSetup = document.getElementById('standaloneSetup');
+const standaloneLink = document.getElementById('standaloneLink');
 const refList = [entriesRef,categoriesRef,budgetLimitsRef,recurringTemplatesRef,layoutRef,
   xpSnapshotsRef,xpInflationRef,xpWithdrawalsRef,xpRecurringWithdrawalsRef];
-const deviceRefs = firebaseError ? {} : Object.fromEntries(['dad','safari'].map(slot =>
+const deviceRefs = firebaseError ? {} : Object.fromEntries(['dad','safari','home'].map(slot =>
   [slot, firebase.database().ref('privateDeviceAccess/' + slot + '/uid')]));
 let activeUid = '';
 
@@ -2200,6 +2210,7 @@ function lockDevice(message) {
   gate.hidden = false;
   gateMessage.textContent = message;
   activate.hidden = true;
+  standaloneSetup.hidden = true;
   refList.forEach(ref => { if(ref) ref.off(); });
 }
 function waitForAuth(auth) {
@@ -2245,27 +2256,51 @@ async function openPairedApp(auth, user) {
 async function setupDevice() {
   try {
     if(firebaseError) throw firebaseError;
+    if(inviteSlot === 'home' && invite && !standalone) {
+      lockDevice('Copie o link inteiro. Abra o ícone Xyko tá Rico na Tela de Início e cole o link lá para ativar.');
+      return;
+    }
     const auth = firebase.auth();
     const user = await waitForAuth(auth);
     if(user) {
       try { await openPairedApp(auth, user); return; }
       catch { /* An unpaired device may still redeem its invitation. */ }
     }
-    if(!invite) {
+    if(!invite && !standalone) {
       lockDevice('Este aparelho não está ativado. Peça um link de acesso.');
       return;
     }
-    gateMessage.textContent = inviteSlot === 'safari' ?
-      'Abra este link no Safari. Toque abaixo para ativar uma única vez.' :
+    const homeSetup = standalone;
+    standaloneSetup.hidden = !homeSetup;
+    if(homeSetup && inviteSlot === 'home' && invite) standaloneLink.value = location.href;
+    gateMessage.textContent = homeSetup ? 'Cole o link de acesso para ativar este ícone uma única vez.' :
+      inviteSlot === 'safari' ? 'Abra este link no Safari. Toque abaixo para ativar uma única vez.' :
       'Abra no navegador que você usa normalmente. Toque abaixo para ativar uma única vez.';
     activate.hidden = false;
     activate.onclick = async () => {
+      let slot = inviteSlot;
+      let proof = invite;
+      if(homeSetup) {
+        try {
+          const target = new URL(standaloneLink.value.trim());
+          if(target.origin !== location.origin || target.pathname !== '/Xyko-Ta-Rico/') throw new Error('wrong-site');
+          const code = new URLSearchParams(target.hash.slice(1)).get('ativar');
+          const match = /^home\.([a-f0-9]{64})$/.exec(code || '');
+          if(!match) throw new Error('wrong-code');
+          slot = 'home';
+          proof = match[1];
+        } catch {
+          gateMessage.textContent = 'Cole o link completo de acesso à Tela de Início.';
+          return;
+        }
+      }
       activate.disabled = true;
       gateMessage.textContent = 'Ativando…';
       try {
         await auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
         const signedIn = auth.currentUser || (await auth.signInAnonymously()).user;
-        await deviceRefs[inviteSlot].parent.set({uid:signedIn.uid, proof:invite});
+        await deviceRefs[slot].parent.set({uid:signedIn.uid, proof});
+        standaloneLink.value = '';
         await openPairedApp(auth, signedIn);
       } catch {
         gateMessage.textContent = 'Não foi possível ativar. Confira a conexão ou peça um novo link.';
