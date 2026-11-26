@@ -586,7 +586,7 @@ body.device-locked > :not(#deviceGate):not(script):not(style){display:none!impor
 <button class="fab" id="openAdd" aria-label="Adicionar lançamento">+</button>
 <button class="backup-btn" id="backupBtn" aria-label="Baixar backup" title="Baixar backup (JSON)">⤓</button>
 <button class="backup-btn csv-btn" id="csvBtn" aria-label="Baixar planilha" title="Baixar planilha (Excel)">▦</button>
-<div class="version-label">versão 51</div>
+<div class="version-label">versão 52</div>
 <div class="undo-toast" id="undoToast">
   <span>Excluído</span>
   <button id="undoBtn">Desfazer</button>
@@ -2266,11 +2266,7 @@ async function setupDevice() {
       try { await openPairedApp(auth, user); return; }
       catch { /* An unpaired device may still redeem its invitation. */ }
     }
-    if(!invite && !standalone) {
-      lockDevice('Este aparelho não está ativado. Peça um link de acesso.');
-      return;
-    }
-    const homeSetup = standalone;
+    const homeSetup = standalone || !invite;
     standaloneSetup.hidden = !homeSetup;
     if(homeSetup && inviteSlot === 'home' && invite) standaloneLink.value = location.href;
     gateMessage.textContent = homeSetup ? 'Cole o link de acesso para ativar este ícone uma única vez.' :
