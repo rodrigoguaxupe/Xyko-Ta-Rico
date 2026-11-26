@@ -579,7 +579,7 @@ body.device-locked > :not(#deviceGate):not(script):not(style){display:none!impor
 <button class="fab" id="openAdd" aria-label="Adicionar lançamento">+</button>
 <button class="backup-btn" id="backupBtn" aria-label="Baixar backup" title="Baixar backup (JSON)">⤓</button>
 <button class="backup-btn csv-btn" id="csvBtn" aria-label="Baixar planilha" title="Baixar planilha (Excel)">▦</button>
-<div class="version-label">versão 49</div>
+<div class="version-label">versão 50</div>
 <div class="undo-toast" id="undoToast">
   <span>Excluído</span>
   <button id="undoBtn">Desfazer</button>
@@ -2186,10 +2186,13 @@ const gate = document.getElementById('deviceGate');
 const gateMessage = document.getElementById('deviceMessage');
 const activate = document.getElementById('deviceActivate');
 const fragment = new URLSearchParams(location.hash.slice(1)).get('ativar');
-const invite = /^[a-f0-9]{64}$/.test(fragment || '') ? fragment : '';
+const parsedInvite = /^(?:(safari)\.)?([a-f0-9]{64})$/.exec(fragment || '');
+const invite = parsedInvite?.[2] || '';
+const inviteSlot = parsedInvite?.[1] || 'dad';
 const refList = [entriesRef,categoriesRef,budgetLimitsRef,recurringTemplatesRef,layoutRef,
   xpSnapshotsRef,xpInflationRef,xpWithdrawalsRef,xpRecurringWithdrawalsRef];
-const deviceUid = firebaseError ? null : firebase.database().ref('privateDeviceAccess/dad/uid');
+const deviceRefs = firebaseError ? {} : Object.fromEntries(['dad','safari'].map(slot =>
+  [slot, firebase.database().ref('privateDeviceAccess/' + slot + '/uid')]));
 let activeUid = '';
 
 function lockDevice(message) {
@@ -2205,8 +2208,12 @@ function waitForAuth(auth) {
   });
 }
 async function openPairedApp(auth, user) {
-  const uid = await deviceUid.get();
-  if(uid.val() !== user.uid || auth.currentUser?.uid !== user.uid) throw new Error('access-unavailable');
+  const deviceUid = await Promise.any(Object.values(deviceRefs).map(async ref => {
+    const snapshot = await ref.get();
+    if(snapshot.val() !== user.uid) throw new Error('access-unavailable');
+    return ref;
+  }));
+  if(auth.currentUser?.uid !== user.uid) throw new Error('access-unavailable');
   if(invite) history.replaceState(null, '', location.pathname + location.search);
   gateMessage.textContent = 'Carregando seus dados…';
   await Promise.all(refList.map(ref => ref.get()));
@@ -2248,7 +2255,9 @@ async function setupDevice() {
       lockDevice('Este aparelho não está ativado. Peça um link de acesso.');
       return;
     }
-    gateMessage.textContent = 'Abra no navegador que você usa normalmente. Toque abaixo para ativar uma única vez.';
+    gateMessage.textContent = inviteSlot === 'safari' ?
+      'Abra este link no Safari. Toque abaixo para ativar uma única vez.' :
+      'Abra no navegador que você usa normalmente. Toque abaixo para ativar uma única vez.';
     activate.hidden = false;
     activate.onclick = async () => {
       activate.disabled = true;
@@ -2256,7 +2265,7 @@ async function setupDevice() {
       try {
         await auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
         const signedIn = auth.currentUser || (await auth.signInAnonymously()).user;
-        await deviceUid.parent.set({uid:signedIn.uid, proof:invite});
+        await deviceRefs[inviteSlot].parent.set({uid:signedIn.uid, proof:invite});
         await openPairedApp(auth, signedIn);
       } catch {
         gateMessage.textContent = 'Não foi possível ativar. Confira a conexão ou peça um novo link.';
