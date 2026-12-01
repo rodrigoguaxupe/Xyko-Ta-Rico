@@ -2193,7 +2193,7 @@ const gate = document.getElementById('deviceGate');
 const gateMessage = document.getElementById('deviceMessage');
 const activate = document.getElementById('deviceActivate');
 const fragment = new URLSearchParams(location.hash.slice(1)).get('ativar');
-const parsedInvite = /^(?:(safari|home|home-rodrigo)\.)?([a-f0-9]{64})$/.exec(fragment || '');
+const parsedInvite = /^(?:(safari|safari-rodrigo|home|home-rodrigo)\.)?([a-f0-9]{64})$/.exec(fragment || '');
 const invite = parsedInvite?.[2] || '';
 const inviteSlot = parsedInvite?.[1] || 'dad';
 const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
@@ -2201,7 +2201,7 @@ const standaloneSetup = document.getElementById('standaloneSetup');
 const standaloneLink = document.getElementById('standaloneLink');
 const refList = [entriesRef,categoriesRef,budgetLimitsRef,recurringTemplatesRef,layoutRef,
   xpSnapshotsRef,xpInflationRef,xpWithdrawalsRef,xpRecurringWithdrawalsRef];
-const deviceRefs = firebaseError ? {} : Object.fromEntries(['dad','safari','home','home-rodrigo'].map(slot =>
+const deviceRefs = firebaseError ? {} : Object.fromEntries(['dad','safari','home','home-rodrigo','safari-rodrigo'].map(slot =>
   [slot, firebase.database().ref('privateDeviceAccess/' + slot + '/uid')]));
 let activeUid = '';
 
@@ -2270,7 +2270,7 @@ async function setupDevice() {
     standaloneSetup.hidden = !homeSetup;
     if(homeSetup && inviteSlot.startsWith('home') && invite) standaloneLink.value = location.href;
     gateMessage.textContent = homeSetup ? 'Cole o link de acesso para ativar este ícone uma única vez.' :
-      inviteSlot === 'safari' ? 'Abra este link no Safari. Toque abaixo para ativar uma única vez.' :
+      inviteSlot.startsWith('safari') ? 'Abra este link no Safari. Toque abaixo para ativar uma única vez.' :
       'Abra no navegador que você usa normalmente. Toque abaixo para ativar uma única vez.';
     activate.hidden = false;
     activate.onclick = async () => {
